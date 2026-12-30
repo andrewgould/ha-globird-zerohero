@@ -1,6 +1,9 @@
 {
   "domain": "globird_zerohero",
   "name": "Time-of-use tariff (GloBird ZEROHERO)",
+  "categories": [
+    "energy.energy_prices"
+  ],
   "codeowners": [
     "@andrewgould"
   ],
