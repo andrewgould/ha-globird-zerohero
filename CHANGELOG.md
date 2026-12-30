@@ -4,6 +4,25 @@ All notable changes to this integration are recorded here. Versions follow
 [semantic versioning](https://semver.org/); the version in `manifest.json` is
 what HACS installs, and each release tag must match it.
 
+## 1.0.2
+
+### Fixed
+
+- **Clearing a time window now removes it.** Blanking an unused window in the
+  import or export schedule put its old times and rate straight back when you
+  pressed Submit, so a plan with fewer windows than the form was pre-filled
+  with kept failing with "Two or more windows overlap". Blanked windows now
+  stay blank. If you split windows in two to get around this, you can merge
+  them again under **Configure**.
+- When a schedule is rejected, the form keeps what you typed instead of
+  resetting to the last saved schedule.
+- A ZeroLimits helper entity can be unlinked by clearing the field, which goes
+  back to the built-in toggle. It had the same problem.
+
+Existing schedules aren't changed by this update. Thanks to
+[@denisfrench](https://github.com/denisfrench) for the report
+([#1](https://github.com/andrewgould/ha-globird-zerohero/issues/1)).
+
 ## 1.0.1
 
 No change to pricing or entities -- this release brings the repository up to

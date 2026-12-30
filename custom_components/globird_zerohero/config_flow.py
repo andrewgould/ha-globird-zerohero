@@ -63,25 +63,30 @@ def _slot_field(prefix: str, index: int, suffix: str) -> str:
     return f"{prefix}_{index}_{suffix}"
 
 
-def _window_schema(prefix: str, defaults: list[dict]) -> vol.Schema:
+def _window_schema(prefix: str) -> vol.Schema:
+    """The form for one direction's window slots, every field optional and empty.
+
+    Never give these fields a `default`: the frontend leaves a cleared field out
+    of what it submits, and voluptuous fills a missing key from its default, so
+    the slot the user just blanked would come straight back. Existing values are
+    added as suggested values instead, which only pre-fill the form.
+    """
     fields: dict = {}
     for i in range(MAX_WINDOW_SLOTS):
-        default = defaults[i] if i < len(defaults) else None
-        start_key = _slot_field(prefix, i, "start")
-        end_key = _slot_field(prefix, i, "end")
-        rate_key = _slot_field(prefix, i, "rate_c")
-        fields[vol.Optional(start_key, default=default[WINDOW_START] if default else "")] = str
-        fields[vol.Optional(end_key, default=default[WINDOW_END] if default else "")] = str
-        # voluptuous_serialize (used to send the form to the HA frontend) can't
-        # represent vol.Any(Coerce(float), None), so slots without a real value
-        # get no `default` at all -- voluptuous then leaves the key out of the
-        # result entirely when it's left blank, rather than trying to coerce a
-        # None default through the float validator.
-        if default is not None:
-            fields[vol.Optional(rate_key, default=default[WINDOW_RATE])] = vol.Coerce(float)
-        else:
-            fields[vol.Optional(rate_key)] = vol.Coerce(float)
+        fields[vol.Optional(_slot_field(prefix, i, "start"))] = str
+        fields[vol.Optional(_slot_field(prefix, i, "end"))] = str
+        fields[vol.Optional(_slot_field(prefix, i, "rate_c"))] = vol.Coerce(float)
     return vol.Schema(fields)
+
+
+def _window_values(prefix: str, windows: list[dict]) -> dict:
+    """Stored windows as form values: the inverse of _collect_windows."""
+    values: dict = {}
+    for i, window in enumerate(windows[:MAX_WINDOW_SLOTS]):
+        values[_slot_field(prefix, i, "start")] = window[WINDOW_START]
+        values[_slot_field(prefix, i, "end")] = window[WINDOW_END]
+        values[_slot_field(prefix, i, "rate_c")] = window[WINDOW_RATE]
+    return values
 
 
 def _collect_windows(user_input: dict, prefix: str) -> list[dict]:
@@ -181,15 +186,10 @@ def _zws_schema(defaults: dict) -> vol.Schema:
 
 
 def _zerolimits_schema(defaults: dict) -> vol.Schema:
-    # Same reasoning as the window rate fields above: no `default` at all when
-    # there isn't a real linked entity yet, so leaving it blank doesn't try to
-    # validate an empty string/None against EntitySelector (which
-    # voluptuous_serialize can't represent when wrapped in vol.Any anyway).
-    existing_entity = defaults.get(CONF_ZL_ENTITY)
-    entity_key = (
-        vol.Optional(CONF_ZL_ENTITY, default=existing_entity)
-        if existing_entity
-        else vol.Optional(CONF_ZL_ENTITY)
+    # Suggested, not `default`, for the same reason as the window slots: with a
+    # default, a linked entity could never be cleared again.
+    entity_key = vol.Optional(
+        CONF_ZL_ENTITY, description={"suggested_value": defaults.get(CONF_ZL_ENTITY)}
     )
     return vol.Schema(
         {
@@ -238,9 +238,16 @@ class _FlowStepsMixin:
                 self._data[CONF_IMPORT_WINDOWS] = windows
                 return await self.async_step_export_schedule()
             errors["base"] = validation_errors[0]
-        defaults = self._working_defaults().get(CONF_IMPORT_WINDOWS, DEFAULT_IMPORT_WINDOWS)
+            # Keep what was typed, rather than resetting to the saved schedule.
+            values = user_input
+        else:
+            values = _window_values(
+                "imp", self._working_defaults().get(CONF_IMPORT_WINDOWS, DEFAULT_IMPORT_WINDOWS)
+            )
         return self.async_show_form(
-            step_id="import_schedule", data_schema=_window_schema("imp", defaults), errors=errors
+            step_id="import_schedule",
+            data_schema=self.add_suggested_values_to_schema(_window_schema("imp"), values),
+            errors=errors,
         )
 
     async def async_step_export_schedule(self, user_input: dict | None = None):
@@ -252,9 +259,16 @@ class _FlowStepsMixin:
                 self._data[CONF_EXPORT_WINDOWS] = windows
                 return await self._async_next_extra_step()
             errors["base"] = validation_errors[0]
-        defaults = self._working_defaults().get(CONF_EXPORT_WINDOWS, DEFAULT_EXPORT_WINDOWS)
+            # Keep what was typed, rather than resetting to the saved schedule.
+            values = user_input
+        else:
+            values = _window_values(
+                "exp", self._working_defaults().get(CONF_EXPORT_WINDOWS, DEFAULT_EXPORT_WINDOWS)
+            )
         return self.async_show_form(
-            step_id="export_schedule", data_schema=_window_schema("exp", defaults), errors=errors
+            step_id="export_schedule",
+            data_schema=self.add_suggested_values_to_schema(_window_schema("exp"), values),
+            errors=errors,
         )
 
     async def _async_next_extra_step(self, after: str | None = None):

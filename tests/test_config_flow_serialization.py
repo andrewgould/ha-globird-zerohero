@@ -17,6 +17,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.globird_zerohero.const import DOMAIN
 
+from .frontend import submit
+
 FULL_INPUT_BY_STEP = {
     "user": {
         "plan_label": "Test Plan",
@@ -65,7 +67,9 @@ async def test_every_config_flow_step_schema_is_serializable(hass):
 
     for step_id, step_input in FULL_INPUT_BY_STEP.items():
         assert result["step_id"] == step_id
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], step_input)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], submit(result, step_input)
+        )
         if result["type"] == "form":
             _assert_form_schema_is_serializable(result)
 
@@ -101,7 +105,9 @@ async def test_zerolimits_step_schema_is_serializable_with_and_without_entity(ha
         FULL_INPUT_BY_STEP["zerohero"],
         FULL_INPUT_BY_STEP["zerowastedsolar"],
     ):
-        result = await hass.config_entries.options.async_configure(result["flow_id"], step_input)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], submit(result, step_input)
+        )
 
     assert result["step_id"] == "zerolimits"
     _assert_form_schema_is_serializable(result)
